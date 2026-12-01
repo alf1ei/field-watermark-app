@@ -1,1 +1,1 @@
-{"apkUrl": "https://gitee.com/alf1e/field-watermark-app/releases/download/v3.1.3/长江现场水印相机v3.1.3.apk", "notes": "修相册丢记录：缩略图改存 App 内小文件，localStorage 不再被顶满；拍照提速：系统相册和原图放后台存，拍好立刻能拍下一张", "releaseDate": "2026-11-30", "version": "3.1.3", "versionCode": 30103}
+{"apkUrl": "https://github.com/alf1ei/field-watermark-app/releases/download/v3.1.3/v3.1.3.apk", "notes": "修相册丢记录：缩略图改存 App 内小文件，localStorage 不再被顶满；拍照提速：系统相册和原图放后台存，拍好立刻能拍下一张", "releaseDate": "2026-11-30", "version": "3.1.3", "versionCode": 30103}
