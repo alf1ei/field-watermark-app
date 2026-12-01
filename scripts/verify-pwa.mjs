@@ -50,7 +50,7 @@ try {
   check('sw.js 语法通过', true)
 } catch { check('sw.js 语法通过', false) }
 const sw = existsSync(swPath) ? readFileSync(swPath, 'utf8') : ''
-check('SW 有版本化缓存 v20 + skipWaiting', sw.includes('fw-pwa-v20') && sw.includes('skipWaiting'))
+check('SW 有版本化缓存 v21 + skipWaiting', sw.includes('fw-pwa-v21') && sw.includes('skipWaiting'))
 check('SW 导航请求网络优先、断网回退 index', sw.includes("mode === 'navigate'") && sw.includes('index.html'))
 
 // 4. index.html / main.js / vite.config / 改名 + 版本
@@ -67,7 +67,7 @@ const vite = readFileSync(join(root, 'vite.config.js'), 'utf8')
 check("vite base 是 './'", vite.includes("base: './'"))
 let pkg = null
 try { pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) } catch (e) { /* ignore */ }
-check('package.json 版本是 3.1.2', pkg && pkg.version === '3.1.2')
+check('package.json 版本是 3.1.3', pkg && pkg.version === '3.1.3')
 let cap = null
 try { cap = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8')) } catch (e) { /* ignore */ }
 check('capacitor appName 是 长江现场水印相机', cap && cap.appName === '长江现场水印相机')
@@ -75,7 +75,7 @@ check('capacitor appId 未变（com.gszd.fieldwatermark）', cap && cap.appId ==
 const workflow = readFileSync(join(root, '.github/workflows/build-apk.yml'), 'utf8')
 // 与工作流文件保持同步：工作流升到 v3.0.1 后此处也要是 3.0.1，
 // 否则 verify:pwa 会失败（工作流仍是 v3.0.0 时这两项检查先失败，等父级改完工作流再过）。
-check('工作流已同步到 v3.1.2（tag/Release/artifact/改名）', workflow.includes('tag_name: v3.1.2') && workflow.includes('长江现场水印相机 v3.1.2') && workflow.includes('长江现场水印相机-3.1.2-release-apk') && workflow.includes('长江现场水印相机v3.1.2.apk'))
+check('工作流已同步到 v3.1.3（tag/Release/artifact/改名）', workflow.includes('tag_name: v3.1.3') && workflow.includes('长江现场水印相机 v3.1.3') && workflow.includes('长江现场水印相机-3.1.3-release-apk') && workflow.includes('长江现场水印相机v3.1.3.apk'))
 
 // 5. 安装提示 + 兜底功能
 const appVue = readFileSync(join(root, 'src/App.vue'), 'utf8')
@@ -187,7 +187,7 @@ check('变焦能力拿不到时给默认范围 1×–10×、真调失败再回�
 check('拍摄页：模式药丸三段（系统相机/拍照/录像）、更多菜单含前后切换/相册选图/重新定位/改项目名称、信息条可收起、右下角重新定位准星', cam.includes('switchMode(\'system\')') && cam.includes('系统相机') && cam.includes('showMoreMenu') && cam.includes('前后切换') && cam.includes('相册选图') && cam.includes('重新定位') && cam.includes('改项目名称') && cam.includes('infoCollapsed') && cam.includes('relocate-btn') && cam.includes('refreshLocation'))
 check('快门下地址行已取消（无 loc-line/tool-row），录像计时移到取景左上角 rec-chip', !cam.includes('loc-line') && !cam.includes('tool-row') && cam.includes('rec-chip') && cam.includes('recTimeText'))
 check('拍摄页：无旧 float-ctrl 悬浮控制，取景跟随所选比例（所见即所得，不再固定 3:4）、控制在下方实底区（bottom-ctrl + shutter-row）', !css.includes('.float-ctrl') && !css.includes('.controls') && css.includes('.bottom-ctrl') && css.includes('.shutter-row') && !css.includes('aspect-ratio: 3 / 4') && cam.includes('bottom-ctrl') && !cam.includes('float-ctrl'))
-check('导航“作品”改“相册”（拍摄/相册），空状态与提示文案同步改', appVue.includes('</span>相册') && !appVue.includes('</span>作品') && works.includes('还没有相册') && !works.includes('还没有作品') && cam.includes('可在相册里分享导出'))
+check('导航“作品”改“相册”（拍摄/相册），空状态与提示文案同步改', appVue.includes('</span>相册') && !appVue.includes('</span>作品') && works.includes('还没有相册') && !works.includes('还没有作品') && cam.includes('手机相册'))
 check('长按进多选（500ms 长按、选中、震动、抑制随后 click）', works.includes('lpTimer') && works.includes('500') && works.includes('toggleSelect(it.id)') && works.includes('suppressCellClick') && works.includes('navigator.vibrate'))
 check('多选模式点按切换选择（selected 集合 + 选中高亮 + 打勾）', works.includes('selected.value') && works.includes('isSelected(it.id)') && works.includes('sel-check') && css.includes('.cell.selected'))
 check('多选顶栏（已选数量 + 取消/完成入口）', works.includes('sel-bar') && works.includes('已选') && works.includes('exitSelectMode'))
@@ -276,7 +276,7 @@ check('相册页设置卡有隐私政策/用户协议入口（PolicyViewer）', 
 check('SW 缓存包含隐私政策/用户协议页（PWA 离线可看）', sw.includes('privacy.html') && sw.includes('terms.html'))
 check('工作流能打 release 包（assembleRelease + apksigner 签名 + 校验）', workflow.includes('assembleRelease') && workflow.includes('apksigner') && workflow.includes('sign') && workflow.includes('verify'))
 check('签名信息从 Secrets 读（四个名都在），缺失明确报错不回落 debug', workflow.includes('ANDROID_KEYSTORE_BASE64') && workflow.includes('KEYSTORE_PASSWORD') && workflow.includes('KEY_ALIAS') && workflow.includes('KEY_PASSWORD') && workflow.includes('缺少 release 签名 Secrets') && workflow.includes('exit 1'))
-check('Release 只放签名后的 release 包（不是 debug 包）', workflow.includes('files: android/app/build/outputs/apk/release/长江现场水印相机v3.1.2.apk'))
+check('Release 只放签名后的 release 包（不是 debug 包）', workflow.includes('files: android/app/build/outputs/apk/release/长江现场水印相机v3.1.3.apk'))
 check('debug 构建保留（assembleDebug + debug artifact，供平时测试）', workflow.includes('assembleDebug') && workflow.includes('debug-apk'))
 check('versionCode 按 package.json 自动算（cap add 会重置成 1，不算会被商店拒收更新）', workflow.includes('versionCode') && workflow.includes('major * 10000') && workflow.includes('set-version'))
 const listing = existsSync(join(root, 'docs/STORE-LISTING.md')) ? readFileSync(join(root, 'docs/STORE-LISTING.md'), 'utf8') : ''
@@ -288,10 +288,10 @@ check('dist 里有隐私政策/用户协议页（构建产物）', existsSync(jo
 // 8. v3.0.0：原生相机预览 + 全屏 UI + 水印透明度 + 相册滑动 + 内置 Key + OTA（Gitee）
 // + 版本显示 + 键盘避让 + 联系邮箱展示 + 去谷歌框架 + 相册搜索 + 安装权限引导
 const versionJs = readFileSync(join(root, 'src/version.js'), 'utf8')
-check('版本信息模块 version.js（3.1.2/30102/2026-11-20，App 内显示 + OTA 共用）', versionJs.includes("'3.1.2'") && versionJs.includes('30102') && versionJs.includes('2026-11-20') && versionJs.includes('APP_VERSION'))
+check('版本信息模块 version.js（3.1.3/30103/2026-11-30，App 内显示 + OTA 共用）', versionJs.includes("'3.1.3'") && versionJs.includes('30103') && versionJs.includes('2026-11-30') && versionJs.includes('APP_VERSION'))
 let versionJson = null
 try { versionJson = JSON.parse(readFileSync(join(root, 'version.json'), 'utf8')) } catch (e) { /* ignore */ }
-check('根目录 version.json（3.1.2/30102 + Gitee apkUrl）', versionJson && versionJson.version === '3.1.2' && versionJson.versionCode === 30102 && versionJson.apkUrl.includes('gitee.com/alf1e/field-watermark-app') && versionJson.apkUrl.includes('v3.1.2'))
+check('根目录 version.json（3.1.3/30103 + Gitee apkUrl）', versionJson && versionJson.version === '3.1.3' && versionJson.versionCode === 30103 && versionJson.apkUrl.includes('gitee.com/alf1e/field-watermark-app') && versionJson.apkUrl.includes('v3.1.3'))
 const otaJs = readFileSync(join(root, 'src/utils/ota.js'), 'utf8')
 check('OTA 模块（Gitee 真实地址 alf1e、versionCode 比较、downloadFile 下载、安装器安装）', otaJs.includes('gitee.com/alf1e/field-watermark-app') && otaJs.includes('OTA_VERSION_URL') && otaJs.includes('versionCode') && otaJs.includes('downloadFile') && otaJs.includes('FileOpener'))
 check('OTA 安装前查“安装未知应用”权限（canRequestPackageInstalls + NO_INSTALL_PERMISSION）', otaJs.includes('canInstallUnknownApps') && otaJs.includes('canRequestPackageInstalls') && otaJs.includes('NO_INSTALL_PERMISSION') && otaJs.includes('requestInstallPermission'))
@@ -307,7 +307,7 @@ check('版本显示（WorksList 含 APP_VERSION、releaseDate、检查更新、�
 check('定位不再用 @capacitor/geolocation（依赖已删、geo.js 无原生导入、只走 navigator.geolocation）', !pkg.dependencies['@capacitor/geolocation'] && !geoJs.includes("import('@capacitor/geolocation')") && geoJs.includes('navigator.geolocation') && !(cap.plugins && cap.plugins.Geolocation))
 check('相册搜索（顶部搜索框、项目/地址/日期过滤、项目优先、不区分大小写、无结果提示）', works.includes('search-bar') && works.includes('searchText') && works.includes('matchScore') && works.includes('filteredRecords') && works.includes('toLowerCase') && works.includes('没有找到相关照片') && css.includes('.search-bar'))
 check('原生预览下视频仍走网页路线（录像水印保得住：切录像停原生预览开网页流）', cam.includes("await stopNativePreview()") && cam.includes("mode.value = 'video'") && cam.includes('getRecAudioTrack'))
-check('README 已更新到 3.1.2（版本号/OTA GitHub 备用/去谷歌框架/搜索，无 7 次编辑口径）', readme.includes('3.1.2') && readme.includes('gitee.com/alf1e/field-watermark-app') && !readme.includes('7 次') && !readme.includes('重烧'))
+check('README 已更新到 3.1.3（版本号/OTA GitHub 备用/去谷歌框架/搜索，无 7 次编辑口径）', readme.includes('3.1.3') && readme.includes('gitee.com/alf1e/field-watermark-app') && !readme.includes('7 次') && !readme.includes('重烧'))
 
 // 9. v3.0.1：拍摄页按第五版效果图重做（顶栏 + 3:4 取景 + 模式药丸 + 快门无文字）
 // + 网页版详情页图片裂开修复 + 菜单按钮打开设置页
@@ -339,7 +339,7 @@ check('OTA 备用地址：Gitee raw 失败/超时改拉 GitHub raw（15 秒超�
 check('快门改圆角矩形（96×56，圆角 16px，白边红底，无文字；比例/变焦和顶栏控制仍是 64×40 椭圆）', css.includes('.shutter') && css.includes('width: 96px; height: 56px; border-radius: 16px') && css.includes('.ctrl-btn') && css.includes('width: 64px; height: 40px; border-radius: 20px') && css.includes('.circle-btn') && css.includes('width: 64px; height: 40px; border-radius: 20px'))
 check('详情苹果相册手势：左右滑换照片（≥60px）、上下滑退出、点一下开关信息板、删除放右上角', works.includes("Math.abs(dx) >= 60") && works.includes("Math.abs(dy) >= 60") && works.includes('closeDetail()') && works.includes('onDetailImageTap') && works.includes('detail-delete'))
 check('项目名历史下拉：读现成的 fw_project_history（最多 10 条，显示 5 条），点一条填进去', cam.includes('project-history') && cam.includes('getProjectHistory') && cam.includes('pickHistory') && cam.includes('history.slice(0, 5)') && cam.includes('project-history-item'))
-check('拍照提速：点快门立刻震动+白闪（不等 await）、storeToFile + 传目标宽高（3:4 → 1800×2400）、拍照不等定位（只剩录像两处等定位）、原图与系统相册并行保存', cam.includes('triggerShutterFeedback') && cam.includes('shutterFlash') && cam.includes('storeToFile: true') && cam.includes('captureSizeForRatio') && cam.includes('2400') && cam.includes('Promise.all') && (cam.match(/await waitForLocation\(\)/g) || []).length === 2)
+check('拍照提速：点快门立刻震动+白闪（不等 await）、storeToFile + 传目标宽高（3:4 → 1800×2400）、拍照不等定位（只剩录像两处等定位）、原图与系统相册放后台存不挡快门', cam.includes('triggerShutterFeedback') && cam.includes('shutterFlash') && cam.includes('storeToFile: true') && cam.includes('captureSizeForRatio') && cam.includes('2400') && !cam.includes('await Promise.all(jobs)') && (cam.match(/await waitForLocation\(\)/g) || []).length === 2)
 check('烧水印只做 2 次整图编码（原图直接 toBlob 留 Blob，缩略图复用同一块 canvas，返回 { blob, rawBlob, thumb }）', wmJs.includes('return { blob, rawBlob, thumb') && wmJs.includes('canvasToThumbDataUrl') && cam.includes('canvasToThumbDataUrl'))
 check('相册背景不透明：.works 实底 #0b1220，原生预览在跑时也不透明；stop 防住 start 竞态（修相册背景变相机预览）', css.includes('body.native-preview .works { background: #0b1220; }') && cam.includes('nativeStopRequested'))
 
@@ -349,9 +349,22 @@ check('相册背景不透明：.works 实底 #0b1220，原生预览在跑时也�
 check('详情左右滑有过渡动画（照片跟手 detailDragX、松手滑到下一张 goDetailAnimated、弹回、CSS will-change）', works.includes('onDetailPointerMove') && works.includes('detailDragX') && works.includes('detailImgStyle') && works.includes('goDetailAnimated') && css.includes('will-change: transform'))
 check('camera-preview 已接回为依赖（@capacitor-community/camera-preview ^7.0.5，@gszd/capacitor-camera2 已从依赖里去掉）', pkg.dependencies['@capacitor-community/camera-preview'] && pkg.dependencies['@capacitor-community/camera-preview'].includes('7.0.5') && !pkg.dependencies['@gszd/capacitor-camera2'])
 check('App 里不再调 GszdCamera2（CameraView/水印/存储里无 GszdCamera2 引用；插件源码留在仓库里，不删）', !cam.includes('GszdCamera2') && !wmJs.includes('GszdCamera2') && !storeJs.includes('GszdCamera2') && !cam.includes('@gszd/capacitor-camera2'))
-check('拍照走 CameraPreview.capture（storeToFile + 传目标宽高），原图与系统相册并行保存（Promise.all，不再 deferGallery/galleryPending）', cam.includes('CameraPreview.capture') && cam.includes('storeToFile: true') && cam.includes('Promise.all') && !cam.includes('deferGallery') && !cam.includes('galleryPending'))
+check('拍照走 CameraPreview.capture（storeToFile + 传目标宽高），原图与系统相册放后台存、不挡快门（不再 Promise.all 等完、不再 deferGallery/galleryPending）', cam.includes('CameraPreview.capture') && cam.includes('storeToFile: true') && !cam.includes('await Promise.all(jobs)') && !cam.includes('deferGallery') && !cam.includes('galleryPending'))
 const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
-check('CHANGELOG.md 最上面有 v3.1.2（换回 camera-preview / 暂缓 Camera2）', changelog.indexOf('## v3.1.2') === changelog.indexOf('## v') && changelog.includes('camera-preview') && changelog.includes('暂缓'))
+check('CHANGELOG.md 最上面有 v3.1.3（修相册丢记录 + 拍照提速）', changelog.indexOf('## v3.1.3') === changelog.indexOf('## v') && changelog.includes('缩略图改存 App 内小文件') && changelog.includes('后台'))
+
+// 13. v3.1.3：修相册丢记录（缩略图改存 App 内小文件，localStorage 不再被顶满）
+// + 拍照提速（原图与系统相册放后台存，拍好立刻能拍下一张）
+check('缩略图存 App 内小文件（works/thumbs/<id>.jpg，记录只存 thumbPath，不存 dataURL）', storeJs.includes('works/thumbs') && storeJs.includes('saveThumbFile') && storeJs.includes('thumbPath') && storeJs.includes('readThumbFile'))
+check('saveRecords 不再静默吞失败（返回 ok/stripped/failed，失败打 console.warn，存满先去缩略图再存一次）', storeJs.includes("return 'ok'") && storeJs.includes("return 'stripped'") && storeJs.includes("return 'failed'") && storeJs.includes('console.warn') && storeJs.includes('stripAllThumbsForPersist'))
+check('拍照先写记录再后台存原图/相册（persistRecord 里 saveRecords 在后台任务之前，拍好不等相册）', cam.includes('saveThumbFile') && cam.includes("gallery: 'pending'") && cam.includes('const bg = (async ()') && cam.indexOf('saveRecords(list)') < cam.indexOf('const bg = (async ()'))
+check('后台存完把记录补上（origPath/gallery 写回 + fw-records-changed 刷新列表，存完不弹提示）', cam.includes('hit.origPath = origPath') && cam.includes('hit.gallery = gal.where') && cam.includes("window.dispatchEvent(new Event('fw-records-changed'))") && cam.includes("preview.value.gallery = gal.where"))
+check('拍好立刻报“已保存 ✓，继续拍吧”（不等后台相册；存储满了/紧张时警告不被盖掉）', cam.includes("showToast('已保存 ✓，继续拍吧')") && cam.includes('rec.toastShown') && cam.includes('相册存储空间满了，照片已存系统相册') && cam.includes('相册存储空间紧张'))
+check('相册列表缩略图按需从文件读（thumbSrc + 读到后缓存，老记录内存 dataURL 兜底）', works.includes('function thumbSrc') && works.includes('thumbCache') && works.includes('readAppFile(it.thumbPath') && works.includes('thumbSrc(it)') && works.includes('thumbSrc(g.items[0])'))
+check('启动时跑一次老缩略图迁移（App.vue 调 migrateThumbsToFiles，后台跑、只跑一次）', appVue.includes('migrateThumbsToFiles') && storeJs.includes('migrateThumbsToFiles') && storeJs.includes('thumbMigrationDone'))
+check('编辑保存新缩略图存文件（同 id 覆盖 + 记 thumbPath），编辑后清掉旧缩略图缓存', works.includes('saveThumbFile(rec.id, thumb)') && works.includes('hit.thumbPath = thumbPath') && works.includes('delete next[rec.id]'))
+check('删除照片连缩略图文件一起删（详情删除 + 批量删除 + 预览删除）', works.includes('deleteThumbFile(detail.value.thumbPath)') && works.includes('deleteThumbFile(rec.thumbPath)') && cam.includes('deleteThumbFile(hit.thumbPath)'))
+check('保存状态有“同步中…”（后台同步进行中不再误报相册 ✗）', cam.includes("preview.gallery === 'pending'") && works.includes("detail.gallery === 'pending'") && cam.includes('手机相册同步中') && works.includes('手机相册同步中'))
 
 // 6. 构建产物（需先跑 npm run build）
 check('dist/index.html 存在', existsSync(join(dist, 'index.html')))

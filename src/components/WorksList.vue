@@ -34,7 +34,7 @@
             <button v-for="it in f.items" :key="it.id" class="cell" :class="{ selected: isSelected(it.id) }"
               @click="onCellClick(it)" @pointerdown="onCellPointerDown(it, $event)" @pointermove="onCellPointerMove"
               @pointerup="onCellPointerUp" @pointercancel="onCellPointerCancel" @contextmenu.prevent>
-              <img v-if="it.type === 'photo' && it.thumb" :src="it.thumb" />
+              <img v-if="it.type === 'photo' && thumbSrc(it)" :src="thumbSrc(it)" />
               <video v-else-if="it.type === 'video'" :src="videoUrl(it)" muted playsinline preload="metadata"></video>
               <span v-else class="tag">照片</span>
               <span class="vtag" v-if="it.type === 'video'">▶ 视频</span>
@@ -54,7 +54,7 @@
           <button v-for="it in g.items" :key="it.id" class="cell" :class="{ selected: isSelected(it.id) }"
             @click="onCellClick(it)" @pointerdown="onCellPointerDown(it, $event)" @pointermove="onCellPointerMove"
             @pointerup="onCellPointerUp" @pointercancel="onCellPointerCancel" @contextmenu.prevent>
-            <img v-if="it.type === 'photo' && it.thumb" :src="it.thumb" />
+            <img v-if="it.type === 'photo' && thumbSrc(it)" :src="thumbSrc(it)" />
             <video v-else-if="it.type === 'video'" :src="videoUrl(it)" muted playsinline preload="metadata"></video>
             <span v-else class="tag">照片</span>
             <span class="vtag" v-if="it.type === 'video'">▶ 视频</span>
@@ -65,7 +65,7 @@
       </template>
       <template v-else-if="!expandedStacks.has(g.date)">
         <button class="stack-card" @click="expandedStacks.add(g.date)">
-          <img v-if="g.items[0] && g.items[0].thumb" :src="g.items[0].thumb" />
+          <img v-if="g.items[0] && thumbSrc(g.items[0])" :src="thumbSrc(g.items[0])" />
           <span v-else class="stack-ph">▶</span>
           <span class="stack-info">{{ g.date }}<span class="count-badge">{{ g.items.length }}</span></span>
           <span class="stack-hint">点一下展开</span>
@@ -77,7 +77,7 @@
           <button v-for="it in g.items" :key="it.id" class="cell" :class="{ selected: isSelected(it.id) }"
             @click="onCellClick(it)" @pointerdown="onCellPointerDown(it, $event)" @pointermove="onCellPointerMove"
             @pointerup="onCellPointerUp" @pointercancel="onCellPointerCancel" @contextmenu.prevent>
-            <img v-if="it.type === 'photo' && it.thumb" :src="it.thumb" />
+            <img v-if="it.type === 'photo' && thumbSrc(it)" :src="thumbSrc(it)" />
             <video v-else-if="it.type === 'video'" :src="videoUrl(it)" muted playsinline preload="metadata"></video>
             <span v-else class="tag">照片</span>
             <span class="vtag" v-if="it.type === 'video'">▶ 视频</span>
@@ -152,7 +152,7 @@
         <div>时间：{{ detail.time }}</div>
         <div>经纬度：{{ detail.lon != null ? `${toDMS(detail.lon, false)} ${toDMS(detail.lat, true)}` : '未定位' }}</div>
         <div>地址：<span v-if="detail.address">{{ detail.address }}</span><span v-else class="miss">（未获取到）</span></div>
-        <div>保存：App 内 ✓　{{ detail.gallery === 'gallery' ? '手机相册 ✓' : '手机相册 ✗（' + (detail.galleryNote || '仅存 App 内') + '）' }}</div>
+        <div>保存：App 内 ✓　{{ detail.gallery === 'gallery' ? '手机相册 ✓' : detail.gallery === 'pending' ? '手机相册同步中…' : '手机相册 ✗（' + (detail.galleryNote || '仅存 App 内') + '）' }}</div>
         <div>文件：{{ detail.path }}</div>
         <div class="folder-move">文件夹：
           <select v-model="detailFolder" @change="moveDetailFolder">
@@ -217,9 +217,9 @@ import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { pushBackOverlay, removeBackOverlay, clearBackOverlays } from '../utils/backstack.js'
 import {
-  loadRecords, saveRecords, deleteAppFile, readAppFile, shareFile,
+  loadRecords, saveRecords, deleteAppFile, deleteThumbFile, readAppFile, shareFile,
   getFolders, createFolder, deleteFolder, getPhotoFolderMap, getPhotoFolder, setPhotoFolder,
-  getWatermarkText, setWatermarkText, getWatermarkOpacity, setWatermarkOpacity, saveToAppStorage, saveToGallery
+  getWatermarkText, setWatermarkText, getWatermarkOpacity, setWatermarkOpacity, saveToAppStorage, saveToGallery, saveThumbFile
 } from '../utils/store.js'
 import { toDMS, formatTime, normalizeTimeText } from '../utils/geo.js'
 import { burnPhotoWatermark } from '../utils/watermark.js'
@@ -232,6 +232,25 @@ import UpdatePrompt from './UpdatePrompt.vue'
 const emit = defineEmits(['saved'])
 
 const records = ref([])
+// 缩略图显示（v3.1.3）：记录里不再存 thumb dataURL，只存 thumbPath（App 内小文件）；
+// 列表按需从文件读，读到后缓存到内存；内存里有 dataURL 的（新拍的、还没迁移的老记录）直接用。
+// 缓存值是 '' 表示这张的缩略图文件读不到，不再重试。
+const thumbCache = ref({}) // id -> dataURL（'' 表示读不到）
+const thumbLoading = new Set() // 正在读文件的记录 id（防重复触发）
+function thumbSrc(it) {
+  if (!it || it.type !== 'photo') return ''
+  if (it.thumb) return it.thumb // 内存里有 dataURL（新拍的、还没迁移的老记录）直接用
+  if (it.id in thumbCache.value) return thumbCache.value[it.id]
+  if (it.thumbPath && !thumbLoading.has(it.id)) {
+    thumbLoading.add(it.id)
+    readAppFile(it.thumbPath, 'image/jpeg').then((url) => {
+      thumbCache.value = { ...thumbCache.value, [it.id]: url }
+    }).catch(() => {
+      thumbCache.value = { ...thumbCache.value, [it.id]: '' }
+    }).finally(() => { thumbLoading.delete(it.id) })
+  }
+  return ''
+}
 const detail = ref(null)
 const detailUrl = ref('')
 const detailFolder = ref('')
@@ -391,6 +410,10 @@ async function saveDetailEdit() {
     // 覆盖 App 内原文件（同名同路径），再存一份到相册
     const saved = await saveToAppStorage(blob, rec.path.split('/').pop())
     const gal = await saveToGallery({ fileUri: saved.uri, isVideo: false })
+    // v3.1.3：新缩略图存成 App 内小文件（同 id 覆盖），记录只存 thumbPath，
+    // localStorage 不再塞 base64；内存里的记录仍带 thumb dataURL，列表能立刻显示。
+    let thumbPath = rec.thumbPath || ''
+    try { thumbPath = await saveThumbFile(rec.id, thumb) } catch { /* 存失败就退回老办法 */ }
     const list = loadRecords()
     const hit = list.find((x) => x.id === rec.id)
     if (hit) {
@@ -398,11 +421,20 @@ async function saveDetailEdit() {
       hit.time = meta.time
       hit.address = meta.address
       hit.thumb = thumb
+      hit.thumbPath = thumbPath
       hit.gallery = gal.where
       hit.galleryNote = gal.reason || gal.note || ''
-      saveRecords(list)
+      const st = saveRecords(list)
+      if (st === 'failed') showToast('相册存储空间满了，文字已更新但记录未保存')
+      else if (st === 'stripped') showToast('已更新（相册存储空间紧张，缩略图可能不显示）')
     }
-    detail.value = hit || { ...rec, project: meta.project, time: meta.time, address: meta.address, thumb }
+    // 编辑后缩略图换了：清掉这张的缓存，下次从文件重新读（否则列表还显示旧缩略图）
+    if (rec.id in thumbCache.value) {
+      const next = { ...thumbCache.value }
+      delete next[rec.id]
+      thumbCache.value = next
+    }
+    detail.value = hit || { ...rec, project: meta.project, time: meta.time, address: meta.address, thumb, thumbPath }
     if (detailUrl.value && detailUrl.value.startsWith('blob:')) URL.revokeObjectURL(detailUrl.value)
     detailUrl.value = URL.createObjectURL(blob)
     editSheet.value = null
@@ -562,6 +594,7 @@ async function doBatchDelete() {
     for (const rec of targets) {
       await deleteAppFile(rec.path)
       if (rec.origPath) await deleteAppFile(rec.origPath)
+      if (rec.thumbPath) await deleteThumbFile(rec.thumbPath)
       setPhotoFolder(rec.id, '')
     }
     records.value = list.filter((r) => !ids.includes(r.id))
@@ -703,6 +736,7 @@ async function deleteDetail() {
   if (!detail.value) return
   await deleteAppFile(detail.value.path)
   if (detail.value.origPath) await deleteAppFile(detail.value.origPath)
+  if (detail.value.thumbPath) await deleteThumbFile(detail.value.thumbPath)
   setPhotoFolder(detail.value.id, '')
   records.value = records.value.filter((x) => x.id !== detail.value.id)
   saveRecords(records.value)

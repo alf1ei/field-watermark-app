@@ -172,7 +172,7 @@
       <div>时间：{{ preview.meta.time }}</div>
       <div>经纬度：{{ preview.meta.lon != null ? `${toDMS(preview.meta.lon, false)} ${toDMS(preview.meta.lat, true)}` : '未定位' }}</div>
       <div>地址：{{ preview.meta.address || '（未获取到）' }}</div>
-      <div>保存：App 内 ✓　{{ preview.gallery === 'gallery' ? '手机相册 ✓' : '手机相册 ✗（' + (preview.galleryNote || '仅存 App 内') + '）' }}</div>
+      <div>保存：App 内 ✓　{{ preview.gallery === 'gallery' ? '手机相册 ✓' : preview.gallery === 'pending' ? '手机相册同步中…' : '手机相册 ✗（' + (preview.galleryNote || '仅存 App 内') + '）' }}</div>
     </div>
     <div class="modal-actions">
       <button class="primary" @click="preview = null">保留</button>
@@ -194,7 +194,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { pushBackOverlay, removeBackOverlay, clearBackOverlays } from '../utils/backstack.js'
 import { getPosition, watchPosition, wgs84ToGcj02, reverseGeocode, toDMS, formatTime, withTimeout, getCachedAddress, saveCachedAddress, distMeters, loadLastFix } from '../utils/geo.js'
 import { drawWatermark, drawVideoFrame, burnPhotoWatermark, canvasToThumbDataUrl, centerCropRect, MAX_EDGE, JPEG_QUALITY } from '../utils/watermark.js'
-import { getLastProject, setLastProject, getProjectHistory, loadRecords, saveRecords, saveToAppStorage, saveToGallery, uid, getWatermarkText, getWatermarkOpacity, deleteAppFile, backfillRecordsAddress } from '../utils/store.js'
+import { getLastProject, setLastProject, getProjectHistory, loadRecords, saveRecords, saveToAppStorage, saveToGallery, saveThumbFile, uid, getWatermarkText, getWatermarkOpacity, deleteAppFile, deleteThumbFile, backfillRecordsAddress } from '../utils/store.js'
 import { focusInputAtEnd } from '../utils/keyboard.js'
 
 const emit = defineEmits(['saved', 'open-settings'])
@@ -1483,39 +1483,83 @@ function refreshWmText() {
   wmOpacity.value = getWatermarkOpacity()
 }
 
+// v3.1.3 提速 + 修相册丢记录：成品存进 App 内 + 记录写进 localStorage 就算拍好，
+// 立刻能拍下一张；原图（7 击编辑要用的）和系统相册放后台慢慢存，存完不弹提示。
+// 缩略图先存成 App 内小文件（works/thumbs/<id>.jpg），记录里只存 thumbPath——
+// localStorage 不再塞 320px base64，列表 JSON 不会被顶到 5MB 上限而丢记录。
+// 内存里的记录仍带 thumb dataURL，列表能立刻显示，不用等文件读回来。
 async function persistRecord({ type, blob, fileName, meta, thumb, mime, origBlob, origFileName }) {
+  const id = uid()
   const saved = await saveToAppStorage(blob, fileName)
-  // 无水印原图（仅照片）：另存一份 _orig.jpg 在 App 内，不进相册；
-  // 详情页连点 7 次编辑文字时，用它重新烧水印替换（老照片没存原图的无法编辑）。
-  // v3.0.3 提速：原图保存和系统相册保存并行做，不再串行等（原图只服务于 7 击编辑，但别丢）。
-  let origPath = ''
-  let gal = { where: 'app-only', reason: '' }
-  const jobs = []
-  if (origBlob && origFileName) {
-    jobs.push((async () => {
-      try {
-        const origSaved = await saveToAppStorage(origBlob, origFileName)
-        origPath = origSaved.path
-      } catch { /* 原图存失败不阻塞主照片 */ }
-    })())
+  let thumbPath = ''
+  if (thumb && type === 'photo') {
+    try { thumbPath = await saveThumbFile(id, thumb) } catch { /* 存失败就退回老办法：记录里带 dataURL */ }
   }
-  jobs.push((async () => {
-    gal = await saveToGallery({ fileUri: saved.uri, isVideo: type === 'video' })
-  })())
-  await Promise.all(jobs)
   const rec = {
-    id: uid(), type, project: meta.project, time: meta.time,
+    id, type, project: meta.project, time: meta.time,
     // 注意：meta.lon/meta.lat 在拍摄时已是 GCJ-02（currentMeta 用 gcjLon/gcjLat），记录直接存 GCJ-02；
     // meta.lon/meta.lat 在拍摄时已是 GCJ-02，记录直接存 GCJ-02。
     lon: meta.lon, lat: meta.lat, gcjLon: meta.lon, gcjLat: meta.lat, address: meta.address,
     path: saved.path, uri: saved.uri, thumb: thumb || '',
-    origPath,
-    gallery: gal.where, galleryNote: gal.reason || gal.note || '', mime: mime || blob.type
+    thumbPath,
+    // 原图和系统相册还在后台存：origPath 为空、gallery 为 pending，存完后台再补上
+    origPath: '',
+    gallery: 'pending', galleryNote: '', mime: mime || blob.type
   }
   const list = loadRecords()
   list.unshift(rec)
-  saveRecords(list)
+  const st = saveRecords(list)
+  if (st === 'failed') {
+    // 记录没写进 App 相册（localStorage 写失败）：明确告诉用户，别静默丢
+    rec.appSaved = false
+    rec.toastShown = true
+    showToast('相册存储空间满了，照片已存系统相册')
+  } else {
+    rec.appSaved = true
+    if (st === 'stripped') {
+      // 存满了，去掉缩略图才存好：记录保住了，缩略图之后能从原图重建
+      rec.toastShown = true
+      showToast('相册存储空间紧张，照片已保存，缩略图可能不显示')
+    }
+  }
   emit('saved', rec)
+  // 原图和系统相册放后台慢慢存，不挡下一张（原图是 7 击编辑要用的，别丢，只是别挡快门）。
+  // 存完把记录补上（origPath / gallery），再写回 localStorage、刷新列表；存完不弹提示。
+  const bg = (async () => {
+    let origPath = ''
+    let gal = { where: 'app-only', reason: '' }
+    if (origBlob && origFileName) {
+      try {
+        const origSaved = await saveToAppStorage(origBlob, origFileName)
+        origPath = origSaved.path
+      } catch { /* 原图存失败不阻塞拍照：7 击编辑时会提示没原图 */ }
+    }
+    try {
+      gal = await saveToGallery({ fileUri: saved.uri, isVideo: type === 'video' })
+    } catch { /* saveToGallery 内部已兜底并返回 app-only，这里不再抛 */ }
+    // 把后台结果补回记录（重新读一份最新的，避免覆盖期间的新记录）
+    try {
+      const fresh = loadRecords()
+      const hit = fresh.find((x) => x.id === id)
+      if (hit) {
+        hit.origPath = origPath
+        hit.gallery = gal.where
+        hit.galleryNote = gal.reason || gal.note || ''
+        saveRecords(fresh)
+        try { window.dispatchEvent(new Event('fw-records-changed')) } catch { /* 非浏览器环境 */ }
+      }
+    } catch { /* 后台补写失败不影响已保存的照片 */ }
+    // 同步内存里的 rec（调用方读到的那份）和录像预览弹层（还开着这张时，相册状态跟着变）
+    rec.origPath = origPath
+    rec.gallery = gal.where
+    rec.galleryNote = gal.reason || gal.note || ''
+    if (preview.value && preview.value.recordId === id) {
+      preview.value.gallery = gal.where
+      preview.value.galleryNote = gal.reason || gal.note || ''
+    }
+  })()
+  // 后台任务不阻塞返回；内部已兜底，这里再挂一个 catch 防漏网
+  bg.catch(() => {})
   return rec
 }
 
@@ -1632,15 +1676,12 @@ async function vibrateOnCapture() {
   try { if (navigator.vibrate) navigator.vibrate(50) } catch { /* 不支持震动静默跳过 */ }
 }
 
-// 拍照后存相册：原生直接写相册；网页版浏览器没有直接写相册的权限，
-// 照片先存在 App 的相册里，需要进相册时去相册点分享、选“存储到照片”。
+// 拍照后存相册：v3.1.3 提速——成品存进 App 内 + 记录写进 localStorage 就报“已保存”，
+// 系统相册和原图在后台慢慢存，不等它们；存完不弹提示。
+// persistRecord 里已经弹过警告（存储满了 / 存储紧张）时，这里不再覆盖那条提示。
 async function afterPhotoSaved({ rec }) {
   vibrateOnCapture() // 拍完轻震一下（只在拍照成功后；录像不走这里）
-  if (Capacitor.isNativePlatform()) {
-    if (rec.gallery === 'gallery') showToast('已保存到相册 ✓，继续拍吧')
-    else showToast('已存 App 内，相册保存失败（可在相册里分享导出）')
-    return
-  }
+  if (rec && rec.toastShown) return // 警告提示已在 persistRecord 里弹过，别盖掉它
   showToast('已保存 ✓，继续拍吧')
 }
 
@@ -1857,6 +1898,7 @@ async function deletePreview() {
   if (hit) {
     await deleteAppFile(hit.path)
     if (hit.origPath) await deleteAppFile(hit.origPath)
+    if (hit.thumbPath) await deleteThumbFile(hit.thumbPath)
     saveRecords(list.filter((x) => x.id !== hit.id))
     emit('saved', null)
   }

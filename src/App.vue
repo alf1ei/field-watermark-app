@@ -56,7 +56,7 @@ import WorksList from './components/WorksList.vue'
 import PrivacyConsent from './components/PrivacyConsent.vue'
 import PolicyViewer from './components/PolicyViewer.vue'
 import UpdatePrompt from './components/UpdatePrompt.vue'
-import { loadRecords, getPrivacyConsent, setPrivacyConsent } from './utils/store.js'
+import { loadRecords, getPrivacyConsent, setPrivacyConsent, migrateThumbsToFiles } from './utils/store.js'
 import { checkForUpdate } from './utils/ota.js'
 
 const tab = ref('shoot')
@@ -153,6 +153,10 @@ async function installPwa() {
   showA2hs.value = false
 }
 onMounted(() => {
+  // v3.1.3：启动时把老记录的缩略图 dataURL 搬到 App 内小文件，释放 localStorage
+  // 空间（不然列表 JSON 会被几百张 base64 顶到 5MB 上限，新照片存不进 App 相册）。
+  // 后台跑，不等它；只跑一次。
+  try { migrateThumbsToFiles() } catch { /* 迁移失败不阻塞启动 */ }
   // 安卓返回键只注册一次；网页版/PWA 没有系统返回键，不注册。
   if (Capacitor.isNativePlatform()) {
     try { backHandle = App.addListener('backButton', onBackButton) } catch { /* ignore */ }
